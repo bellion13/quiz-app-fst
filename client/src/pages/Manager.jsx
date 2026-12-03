@@ -399,9 +399,6 @@ function Manager() {
           <p className="subtitle">Thêm, sửa, xoá, cài đặt thời gian và sao lưu câu hỏi</p>
         </div>
         <div className="manager-actions">
-          <Link to="/" className="btn btn-outline inline-icon">
-            <HomeIcon size={16} /> Về làm quiz
-          </Link>
           <button onClick={handleLogout} className="btn btn-secondary inline-icon">
             <LogOut size={16} /> Đăng xuất
           </button>

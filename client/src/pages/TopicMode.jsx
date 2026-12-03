@@ -264,6 +264,7 @@ function TopicMode() {
           selectedOption={answers[currentIndex] ?? null}
           answered={false}
           onSelectOption={handleSelectOption}
+          canSubmit={true}
         />
       </div>
 
@@ -284,7 +285,7 @@ function TopicMode() {
           style={{ marginLeft: 'auto' }}
           title="Phím tắt: Ctrl + Enter"
         >
-          Nộp bài ({answeredCount}/{questions.length}) · Ctrl+Enter
+          Nộp bài ({answeredCount}/{questions.length})
         </button>
       </div>
     </div>

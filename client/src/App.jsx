@@ -34,15 +34,14 @@ function App() {
           <Zap size={20} /> <strong>Frontend Quiz</strong>
         </Link>
         <div className="nav-links">
-          <Link to="/" className="nav-link">Làm bài</Link>
           <Link to={isAuth ? "/manager" : "/login"} className="nav-link nav-btn-admin inline-icon">
             {isAuth ? (
               <>
-                <Settings size={16} /> Quản trị
+                <Settings size={16} />
               </>
             ) : (
               <>
-                <Lock size={16} /> Admin
+                <Lock size={16} />
               </>
             )}
           </Link>

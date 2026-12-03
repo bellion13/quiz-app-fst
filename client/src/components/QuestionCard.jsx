@@ -14,6 +14,7 @@ function QuestionCard({
   selectedOption,
   answered,
   onSelectOption,
+  canSubmit = false,
 }) {
   const diff = question.difficulty || 'medium';
 
@@ -73,6 +74,11 @@ function QuestionCard({
         <Keyboard size={14} />
         <span>
           Phím tắt: <strong>1–{question.options.length}</strong> chọn đáp án · <strong>Enter / →</strong> câu tiếp
+          {canSubmit && (
+            <>
+              {' '}· <strong>Ctrl+Enter</strong> nộp bài
+            </>
+          )}
         </span>
       </div>
     </div>
