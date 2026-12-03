@@ -3,6 +3,8 @@ const express = require('express');
 const cors = require('cors');
 const questionRoutes = require('./routes/questions');
 const authRoutes = require('./routes/auth');
+const settingsRoutes = require('./routes/settings');
+const db = require('./db');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -39,12 +41,21 @@ app.get('/health', (req, res) => {
 // Routes
 app.use('/auth', authRoutes);
 app.use('/questions', questionRoutes);
+app.use('/settings', settingsRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {
   console.error(err.stack);
   res.status(500).json({ error: 'Đã xảy ra lỗi server' });
 });
+
+db.ensureSchema()
+  .then(() => {
+    console.log('Database schema đã sẵn sàng');
+  })
+  .catch((err) => {
+    console.error('Lỗi kiểm tra schema DB:', err.message);
+  });
 
 app.listen(PORT, () => {
   console.log(`Server đang chạy tại http://localhost:${PORT}`);

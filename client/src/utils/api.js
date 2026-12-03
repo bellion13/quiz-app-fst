@@ -22,8 +22,12 @@ function handleAuthError() {
 }
 
 // Public: Lấy danh sách câu hỏi
-export async function fetchQuestions(topic = null) {
-  const url = topic ? `${API_URL}/questions?topic=${topic}` : `${API_URL}/questions`;
+export async function fetchQuestions(topic = null, difficulty = null) {
+  const params = new URLSearchParams();
+  if (topic) params.set('topic', topic);
+  if (difficulty) params.set('difficulty', difficulty);
+  const query = params.toString();
+  const url = query ? `${API_URL}/questions?${query}` : `${API_URL}/questions`;
   const response = await fetch(url);
 
   if (!response.ok) {
@@ -31,6 +35,42 @@ export async function fetchQuestions(topic = null) {
   }
 
   return response.json();
+}
+
+// Public: Lấy cấu hình thời gian làm bài
+export async function fetchSettings() {
+  try {
+    const res = await fetch(`${API_URL}/settings`);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data.quiz_timer || null;
+  } catch {
+    return null;
+  }
+}
+
+// Admin: Cập nhật cấu hình thời gian làm bài
+export async function updateSettings(timerConfig) {
+  const token = getToken();
+  const res = await fetch(`${API_URL}/settings`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(timerConfig),
+  });
+
+  if (res.status === 401) {
+    handleAuthError();
+    throw new Error('Phiên đăng nhập hết hạn.');
+  }
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Lưu cấu hình thời gian thất bại.');
+  }
+  return data;
 }
 
 // Admin: Đăng nhập

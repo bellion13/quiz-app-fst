@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Clock } from 'lucide-react';
-import { fetchQuestions, shuffleQuestions } from '../utils/api';
+import { fetchQuestions, fetchSettings, shuffleQuestions } from '../utils/api';
 import { useQuizKeyboard } from '../hooks/useQuizKeyboard';
 import QuestionCard from '../components/QuestionCard';
 import ScoreCard from '../components/ScoreCard';
@@ -34,27 +34,46 @@ function TopicMode() {
   const [submitted, setSubmitted] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const [timeLeft, setTimeLeft] = useState(0);
+  const [timerConfig, setTimerConfig] = useState({
+    mode: 'per_question',
+    secondsPerQuestion: SECONDS_PER_QUESTION,
+    fixedMinutes: 5,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const topicLabel = TOPIC_LABELS[topicName] || topicName;
 
-  const startSession = (list) => {
+  const computeInitialTime = (count, config) => {
+    if (count === 0) return 0;
+    if (config?.mode === 'fixed') {
+      return Math.max(60, (config.fixedMinutes || 5) * 60);
+    }
+    const perQ = config?.secondsPerQuestion || SECONDS_PER_QUESTION;
+    return Math.max(30, count * perQ);
+  };
+
+  const startSession = (list, config = timerConfig) => {
     const shuffled = shuffleQuestions(list).slice(0, MAX_QUESTIONS);
     setQuestions(shuffled);
     setCurrentIndex(0);
     setAnswers({});
     setSubmitted(false);
     setTimedOut(false);
-    setTimeLeft(shuffled.length > 0 ? Math.max(60, shuffled.length * SECONDS_PER_QUESTION) : 0);
+    setTimeLeft(computeInitialTime(shuffled.length, config));
   };
 
   const loadQuestions = async () => {
     try {
       setLoading(true);
       setError(null);
-      const data = await fetchQuestions(topicName);
-      startSession(data);
+      const [data, remoteTimer] = await Promise.all([
+        fetchQuestions(topicName),
+        fetchSettings(),
+      ]);
+      const activeConfig = remoteTimer || timerConfig;
+      if (remoteTimer) setTimerConfig(remoteTimer);
+      startSession(data, activeConfig);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -218,14 +237,34 @@ function TopicMode() {
         />
       </div>
 
-      <QuestionCard
-        question={currentQuestion}
-        questionNumber={currentIndex + 1}
-        totalQuestions={questions.length}
-        selectedOption={answers[currentIndex] ?? null}
-        answered={false}
-        onSelectOption={handleSelectOption}
-      />
+      <div className="question-nav-pills" aria-label="Điều hướng nhanh câu hỏi">
+        {questions.map((_, idx) => {
+          const isCurrent = idx === currentIndex;
+          const isAnswered = answers[idx] !== undefined;
+          return (
+            <button
+              key={idx}
+              type="button"
+              onClick={() => setCurrentIndex(idx)}
+              className={`nav-pill ${isCurrent ? 'active' : ''} ${isAnswered ? 'answered' : ''}`}
+              title={`Câu ${idx + 1}${isAnswered ? ' (đã chọn)' : ''}`}
+            >
+              {idx + 1}
+            </button>
+          );
+        })}
+      </div>
+
+      <div key={currentIndex} className="question-transition">
+        <QuestionCard
+          question={currentQuestion}
+          questionNumber={currentIndex + 1}
+          totalQuestions={questions.length}
+          selectedOption={answers[currentIndex] ?? null}
+          answered={false}
+          onSelectOption={handleSelectOption}
+        />
+      </div>
 
       <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
         {currentIndex > 0 && (

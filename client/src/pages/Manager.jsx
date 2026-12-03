@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Settings,
@@ -13,6 +13,10 @@ import {
   CheckCircle2,
   LogOut,
   AlertTriangle,
+  Search,
+  Clock,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import {
   fetchQuestions,
@@ -21,6 +25,8 @@ import {
   deleteQuestion,
   importQuestions,
   exportQuestions,
+  fetchSettings,
+  updateSettings,
   getToken,
   removeToken,
   verifyToken,
@@ -35,11 +41,29 @@ const TOPICS = [
   { value: 'react', label: 'React' },
 ];
 
+const DIFFICULTIES = [
+  { value: 'all', label: 'Tất cả độ khó' },
+  { value: 'easy', label: 'Dễ' },
+  { value: 'medium', label: 'Trung bình' },
+  { value: 'hard', label: 'Khó' },
+];
+
+const DIFFICULTY_LABELS = {
+  easy: 'Dễ',
+  medium: 'Trung bình',
+  hard: 'Khó',
+};
+
+const PAGE_SIZE = 10;
+
 function Manager() {
   const navigate = useNavigate();
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedTopic, setSelectedTopic] = useState('all');
+  const [selectedDifficulty, setSelectedDifficulty] = useState('all');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
   const [notification, setNotification] = useState(null);
 
   // Form Modal State (Thêm / Sửa)
@@ -47,6 +71,7 @@ function Manager() {
   const [editingQuestion, setEditingQuestion] = useState(null);
   const [formData, setFormData] = useState({
     topic: 'html',
+    difficulty: 'medium',
     question: '',
     options: ['', '', '', ''],
     answer: 0,
@@ -54,6 +79,10 @@ function Manager() {
   });
   const [formError, setFormError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+
+  // Delete Confirm Modal State
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Import Modal State
   const [showImportModal, setShowImportModal] = useState(false);
@@ -64,7 +93,17 @@ function Manager() {
   const [importLoading, setImportLoading] = useState(false);
   const [showReplaceConfirmModal, setShowReplaceConfirmModal] = useState(false);
 
-  // Kiểm tra token khi mount (bao gồm kiểm tra token hết hạn/sai với server)
+  // Timer Settings Modal State
+  const [showTimerModal, setShowTimerModal] = useState(false);
+  const [timerForm, setTimerForm] = useState({
+    mode: 'per_question',
+    secondsPerQuestion: 30,
+    fixedMinutes: 5,
+  });
+  const [timerError, setTimerError] = useState(null);
+  const [timerSaving, setTimerSaving] = useState(false);
+
+  // Kiểm tra token khi mount
   useEffect(() => {
     let cancelled = false;
     async function checkAuth() {
@@ -86,8 +125,12 @@ function Manager() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const data = await fetchQuestions();
+      const [data, remoteTimer] = await Promise.all([
+        fetchQuestions(),
+        fetchSettings(),
+      ]);
       setQuestions(data);
+      if (remoteTimer) setTimerForm(remoteTimer);
     } catch (err) {
       setNotification({ type: 'error', message: err.message });
     } finally {
@@ -109,6 +152,7 @@ function Manager() {
     setEditingQuestion(null);
     setFormData({
       topic: 'html',
+      difficulty: 'medium',
       question: '',
       options: ['', '', '', ''],
       answer: 0,
@@ -123,6 +167,7 @@ function Manager() {
     setEditingQuestion(q);
     setFormData({
       topic: q.topic,
+      difficulty: q.difficulty || 'medium',
       question: q.question,
       options: [...q.options],
       answer: q.answer,
@@ -132,7 +177,6 @@ function Manager() {
     setShowModal(true);
   };
 
-  // Thay đổi options trong form
   const handleOptionChange = (index, value) => {
     const updated = [...formData.options];
     updated[index] = value;
@@ -159,7 +203,6 @@ function Manager() {
     e.preventDefault();
     setFormError(null);
 
-    // Validate nhanh client-side
     if (!formData.question.trim()) {
       setFormError('Vui lòng nhập nội dung câu hỏi.');
       return;
@@ -196,17 +239,21 @@ function Manager() {
     }
   };
 
-  // Xoá câu hỏi
-  const handleDelete = async (id, questionText) => {
-    const confirmed = window.confirm(`Bạn có chắc chắn muốn xoá câu hỏi:\n"${questionText}"?`);
-    if (!confirmed) return;
+  // Xoá câu hỏi qua modal xác nhận
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
 
     try {
-      await deleteQuestion(id);
+      setDeleting(true);
+      await deleteQuestion(deleteTarget.id);
       setNotification({ type: 'success', message: 'Đã xoá câu hỏi thành công.' });
+      setDeleteTarget(null);
       await loadData();
     } catch (err) {
       setNotification({ type: 'error', message: err.message });
+      setDeleteTarget(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -256,7 +303,6 @@ function Manager() {
     reader.readAsText(file);
   };
 
-  // Gửi request Import lên server
   const runImport = async () => {
     try {
       setImportLoading(true);
@@ -276,7 +322,6 @@ function Manager() {
     }
   };
 
-  // Thực hiện Import
   const handleExecuteImport = async () => {
     if (!importData || importData.length === 0) {
       setImportError('Vui lòng chọn file JSON hợp lệ có dữ liệu.');
@@ -291,10 +336,57 @@ function Manager() {
     await runImport();
   };
 
-  // Lọc câu hỏi theo topic
-  const filteredQuestions = selectedTopic === 'all'
-    ? questions
-    : questions.filter((q) => q.topic === selectedTopic);
+  // Lưu cấu hình thời gian
+  const handleSaveTimerSettings = async (e) => {
+    e.preventDefault();
+    setTimerError(null);
+
+    const payload = {
+      mode: timerForm.mode,
+      secondsPerQuestion: Number(timerForm.secondsPerQuestion),
+      fixedMinutes: Number(timerForm.fixedMinutes),
+    };
+
+    try {
+      setTimerSaving(true);
+      const res = await updateSettings(payload);
+      setTimerForm(res.quiz_timer);
+      setNotification({ type: 'success', message: res.message });
+      setShowTimerModal(false);
+    } catch (err) {
+      setTimerError(err.message);
+    } finally {
+      setTimerSaving(false);
+    }
+  };
+
+  // Lọc câu hỏi theo topic, độ khó và từ khoá tìm kiếm
+  const filteredQuestions = useMemo(() => {
+    const keyword = searchQuery.trim().toLowerCase();
+    return questions.filter((q) => {
+      if (selectedTopic !== 'all' && q.topic !== selectedTopic) return false;
+      const diff = q.difficulty || 'medium';
+      if (selectedDifficulty !== 'all' && diff !== selectedDifficulty) return false;
+      if (keyword) {
+        const inQuestion = q.question.toLowerCase().includes(keyword);
+        const inExplanation = (q.explanation || '').toLowerCase().includes(keyword);
+        if (!inQuestion && !inExplanation) return false;
+      }
+      return true;
+    });
+  }, [questions, selectedTopic, selectedDifficulty, searchQuery]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedQuestions = filteredQuestions.slice(
+    (safePage - 1) * PAGE_SIZE,
+    safePage * PAGE_SIZE
+  );
+
+  const handleFilterChange = (setter) => (value) => {
+    setter(value);
+    setCurrentPage(1);
+  };
 
   return (
     <div className="manager-container">
@@ -304,7 +396,7 @@ function Manager() {
           <h2 className="inline-icon">
             <Settings size={24} /> Quản lý ngân hàng câu hỏi
           </h2>
-          <p className="subtitle">Thêm, sửa, xoá và sao lưu câu hỏi cho ứng dụng</p>
+          <p className="subtitle">Thêm, sửa, xoá, cài đặt thời gian và sao lưu câu hỏi</p>
         </div>
         <div className="manager-actions">
           <Link to="/" className="btn btn-outline inline-icon">
@@ -338,18 +430,51 @@ function Manager() {
           <button className="btn btn-outline inline-icon" onClick={handleExport}>
             <Download size={16} /> Export JSON
           </button>
+          <button
+            className="btn btn-outline inline-icon"
+            onClick={() => {
+              setTimerError(null);
+              setShowTimerModal(true);
+            }}
+          >
+            <Clock size={16} /> Cài đặt thời gian
+          </button>
         </div>
 
-        <div className="toolbar-right">
-          <label>Lọc chủ đề: </label>
+        <div className="toolbar-filters">
+          <div className="search-input-wrap">
+            <Search size={16} className="search-icon" />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(e) => handleFilterChange(setSearchQuery)(e.target.value)}
+              placeholder="Tìm câu hỏi..."
+              className="search-input"
+            />
+          </div>
+
           <select
             value={selectedTopic}
-            onChange={(e) => setSelectedTopic(e.target.value)}
+            onChange={(e) => handleFilterChange(setSelectedTopic)(e.target.value)}
             className="topic-filter-select"
+            aria-label="Lọc theo chủ đề"
           >
             {TOPICS.map((t) => (
               <option key={t.value} value={t.value}>
-                {t.label} ({t.value === 'all' ? questions.length : questions.filter(q => q.topic === t.value).length})
+                {t.label} ({t.value === 'all' ? questions.length : questions.filter((q) => q.topic === t.value).length})
+              </option>
+            ))}
+          </select>
+
+          <select
+            value={selectedDifficulty}
+            onChange={(e) => handleFilterChange(setSelectedDifficulty)(e.target.value)}
+            className="topic-filter-select"
+            aria-label="Lọc theo độ khó"
+          >
+            {DIFFICULTIES.map((d) => (
+              <option key={d.value} value={d.value}>
+                {d.label}
               </option>
             ))}
           </select>
@@ -361,8 +486,8 @@ function Manager() {
         <Loading variant="table" />
       ) : filteredQuestions.length === 0 ? (
         <div className="card empty-state">
-          <h3>Chưa có câu hỏi nào trong mục này.</h3>
-          <p>Bấm "Thêm câu hỏi" hoặc "Import JSON" để đưa câu hỏi vào.</p>
+          <h3>Không tìm thấy câu hỏi phù hợp.</h3>
+          <p>Thử đổi bộ lọc, từ khoá tìm kiếm, hoặc bấm "Thêm câu hỏi" mới.</p>
         </div>
       ) : (
         <div className="card table-responsive">
@@ -370,55 +495,94 @@ function Manager() {
             <thead>
               <tr>
                 <th style={{ width: '60px' }}>ID</th>
-                <th style={{ width: '90px' }}>Chủ đề</th>
+                <th style={{ width: '85px' }}>Chủ đề</th>
+                <th style={{ width: '105px' }}>Độ khó</th>
                 <th>Câu hỏi</th>
-                <th style={{ width: '120px' }}>Đáp án đúng</th>
+                <th style={{ width: '130px' }}>Đáp án đúng</th>
                 <th style={{ width: '150px', textAlign: 'center' }}>Thao tác</th>
               </tr>
             </thead>
             <tbody>
-              {filteredQuestions.map((q) => (
-                <tr key={q.id}>
-                  <td><strong>#{q.id}</strong></td>
-                  <td>
-                    <span className={`badge badge-${q.topic}`}>
-                      {q.topic.toUpperCase()}
-                    </span>
-                  </td>
-                  <td>
-                    <div className="table-question-title">{q.question}</div>
-                    {q.explanation && (
-                      <div className="table-explanation inline-icon-start">
-                        <Lightbulb size={14} style={{ flexShrink: 0, marginTop: '2px', color: '#d97706' }} />
-                        <span>{q.explanation}</span>
+              {paginatedQuestions.map((q) => {
+                const diff = q.difficulty || 'medium';
+                return (
+                  <tr key={q.id}>
+                    <td><strong>#{q.id}</strong></td>
+                    <td>
+                      <span className={`badge badge-${q.topic}`}>
+                        {q.topic.toUpperCase()}
+                      </span>
+                    </td>
+                    <td>
+                      <span className={`badge badge-diff-${diff}`}>
+                        {DIFFICULTY_LABELS[diff] || diff}
+                      </span>
+                    </td>
+                    <td>
+                      <div className="table-question-title">{q.question}</div>
+                      {q.explanation && (
+                        <div className="table-explanation inline-icon-start">
+                          <Lightbulb size={14} style={{ flexShrink: 0, marginTop: '2px', color: '#d97706' }} />
+                          <span>{q.explanation}</span>
+                        </div>
+                      )}
+                    </td>
+                    <td>
+                      <span className="badge-answer">
+                        {q.options[q.answer] || `Đáp án #${q.answer + 1}`}
+                      </span>
+                    </td>
+                    <td style={{ textAlign: 'center' }}>
+                      <div className="table-actions">
+                        <button
+                          className="btn-sm btn-edit inline-icon"
+                          onClick={() => handleOpenEdit(q)}
+                        >
+                          <Pencil size={14} /> Sửa
+                        </button>
+                        <button
+                          className="btn-sm btn-delete inline-icon"
+                          onClick={() => setDeleteTarget({ id: q.id, question: q.question })}
+                        >
+                          <Trash2 size={14} /> Xoá
+                        </button>
                       </div>
-                    )}
-                  </td>
-                  <td>
-                    <span className="badge-answer">
-                      {q.options[q.answer] || `Đáp án #${q.answer + 1}`}
-                    </span>
-                  </td>
-                  <td style={{ textAlign: 'center' }}>
-                    <div className="table-actions">
-                      <button
-                        className="btn-sm btn-edit inline-icon"
-                        onClick={() => handleOpenEdit(q)}
-                      >
-                        <Pencil size={14} /> Sửa
-                      </button>
-                      <button
-                        className="btn-sm btn-delete inline-icon"
-                        onClick={() => handleDelete(q.id, q.question)}
-                      >
-                        <Trash2 size={14} /> Xoá
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+
+          {/* Phân trang */}
+          {totalPages > 1 && (
+            <div className="pagination-bar">
+              <span className="pagination-info">
+                Hiển thị {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filteredQuestions.length)} / {filteredQuestions.length} câu
+              </span>
+              <div className="pagination-controls">
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm inline-icon"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                >
+                  <ChevronLeft size={14} /> Trước
+                </button>
+                <span className="pagination-page">
+                  Trang {safePage} / {totalPages}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm inline-icon"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                >
+                  Sau <ChevronRight size={14} />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -446,22 +610,37 @@ function Manager() {
             {formError && <div className="error-alert">{formError}</div>}
 
             <form onSubmit={handleSaveQuestion}>
-              <div className="form-group">
-                <label>Chủ đề</label>
-                <select
-                  value={formData.topic}
-                  onChange={(e) => setFormData({ ...formData, topic: e.target.value })}
-                  required
-                >
-                  <option value="html">HTML</option>
-                  <option value="css">CSS</option>
-                  <option value="js">JavaScript</option>
-                  <option value="react">React</option>
-                </select>
+              <div className="form-row-2">
+                <div className="form-group">
+                  <label>Chủ đề</label>
+                  <select
+                    value={formData.topic}
+                    onChange={(e) => setFormData({ ...formData, topic: e.target.value })}
+                    required
+                  >
+                    <option value="html">HTML</option>
+                    <option value="css">CSS</option>
+                    <option value="js">JavaScript</option>
+                    <option value="react">React</option>
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label>Độ khó</label>
+                  <select
+                    value={formData.difficulty}
+                    onChange={(e) => setFormData({ ...formData, difficulty: e.target.value })}
+                    required
+                  >
+                    <option value="easy">Dễ</option>
+                    <option value="medium">Trung bình</option>
+                    <option value="hard">Khó</option>
+                  </select>
+                </div>
               </div>
 
               <div className="form-group">
-                <label>Nội dung câu hỏi</label>
+                <label>Nội dung câu hỏi (hỗ trợ markdown ```js ... ```)</label>
                 <textarea
                   rows="3"
                   value={formData.question}
@@ -537,6 +716,157 @@ function Manager() {
                   disabled={submitting}
                 >
                   {submitting ? 'Đang lưu...' : 'Lưu câu hỏi'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL XÁC NHẬN XOÁ CÂU HỎI */}
+      {deleteTarget && (
+        <div className="modal-backdrop modal-backdrop-top">
+          <div className="modal-card confirm-modal-card">
+            <div className="modal-header">
+              <h3 className="inline-icon" style={{ color: 'var(--secondary)' }}>
+                <AlertTriangle size={20} /> Xác nhận xoá câu hỏi
+              </h3>
+              <button
+                className="btn-close"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                aria-label="Đóng"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="confirm-modal-body">
+              <p>Bạn có chắc chắn muốn xoá câu hỏi <strong>#{deleteTarget.id}</strong>?</p>
+              <p className="helper-text" style={{ marginTop: '8px' }}>
+                "{deleteTarget.question}"
+              </p>
+            </div>
+
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+              >
+                Huỷ
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleConfirmDelete}
+                disabled={deleting}
+              >
+                {deleting ? 'Đang xoá...' : 'Xoá câu hỏi'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL CÀI ĐẶT THỜI GIAN LÀM BÀI */}
+      {showTimerModal && (
+        <div className="modal-backdrop">
+          <div className="modal-card confirm-modal-card">
+            <div className="modal-header">
+              <h3 className="inline-icon">
+                <Clock size={18} /> Cài đặt thời gian (Theo chủ đề)
+              </h3>
+              <button
+                className="btn-close"
+                onClick={() => setShowTimerModal(false)}
+                disabled={timerSaving}
+                aria-label="Đóng"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {timerError && <div className="error-alert">{timerError}</div>}
+
+            <form onSubmit={handleSaveTimerSettings}>
+              <div className="form-group">
+                <label>Cách tính thời gian</label>
+                <div className="radio-group">
+                  <label className="radio-label">
+                    <input
+                      type="radio"
+                      name="timerMode"
+                      value="per_question"
+                      checked={timerForm.mode === 'per_question'}
+                      onChange={() => setTimerForm({ ...timerForm, mode: 'per_question' })}
+                    />
+                    <div>
+                      <strong>Tính theo số câu</strong>
+                      <div className="helper-text">Mỗi câu có số giây cố định (VD: 10 câu × 30 giây = 5 phút).</div>
+                    </div>
+                  </label>
+
+                  <label className="radio-label">
+                    <input
+                      type="radio"
+                      name="timerMode"
+                      value="fixed"
+                      checked={timerForm.mode === 'fixed'}
+                      onChange={() => setTimerForm({ ...timerForm, mode: 'fixed' })}
+                    />
+                    <div>
+                      <strong>Tổng thời gian cố định</strong>
+                      <div className="helper-text">Cố định tổng số phút cho mỗi lượt làm theo chủ đề.</div>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              {timerForm.mode === 'per_question' ? (
+                <div className="form-group">
+                  <label htmlFor="secondsPerQuestion">Số giây cho mỗi câu (5–600 giây)</label>
+                  <input
+                    id="secondsPerQuestion"
+                    type="number"
+                    min="5"
+                    max="600"
+                    value={timerForm.secondsPerQuestion}
+                    onChange={(e) => setTimerForm({ ...timerForm, secondsPerQuestion: e.target.value })}
+                    required
+                  />
+                </div>
+              ) : (
+                <div className="form-group">
+                  <label htmlFor="fixedMinutes">Tổng thời gian (1–180 phút)</label>
+                  <input
+                    id="fixedMinutes"
+                    type="number"
+                    min="1"
+                    max="180"
+                    value={timerForm.fixedMinutes}
+                    onChange={(e) => setTimerForm({ ...timerForm, fixedMinutes: e.target.value })}
+                    required
+                  />
+                </div>
+              )}
+
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-outline"
+                  onClick={() => setShowTimerModal(false)}
+                  disabled={timerSaving}
+                >
+                  Đóng
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={timerSaving}
+                >
+                  {timerSaving ? 'Đang lưu...' : 'Lưu cài đặt'}
                 </button>
               </div>
             </form>

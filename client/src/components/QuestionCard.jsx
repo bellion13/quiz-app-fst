@@ -1,6 +1,12 @@
 import { Lightbulb, Keyboard } from 'lucide-react';
 import FormattedText from './FormattedText';
 
+const DIFFICULTY_LABELS = {
+  easy: 'Dễ',
+  medium: 'Trung bình',
+  hard: 'Khó',
+};
+
 function QuestionCard({
   question,
   questionNumber,
@@ -9,10 +15,17 @@ function QuestionCard({
   answered,
   onSelectOption,
 }) {
+  const diff = question.difficulty || 'medium';
+
   return (
     <div className="question-card">
-      <div className="question-counter">
-        Câu {questionNumber} / {totalQuestions}
+      <div className="question-card-meta">
+        <div className="question-counter">
+          Câu {questionNumber} / {totalQuestions}
+        </div>
+        <span className={`badge badge-diff-${diff}`}>
+          {DIFFICULTY_LABELS[diff] || diff}
+        </span>
       </div>
       <div className="question-text">
         <FormattedText text={question.question} />

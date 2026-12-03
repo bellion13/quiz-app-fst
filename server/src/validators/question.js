@@ -8,6 +8,9 @@ const questionSchema = z.object({
   topic: z.enum(['html', 'css', 'js', 'react'], {
     errorMap: () => ({ message: 'Chủ đề phải là một trong: html, css, js, react' }),
   }),
+  difficulty: z.enum(['easy', 'medium', 'hard'], {
+    errorMap: () => ({ message: 'Độ khó phải là một trong: easy, medium, hard' }),
+  }).optional().default('medium'),
   question: z.string().trim().min(1, 'Nội dung câu hỏi không được để trống'),
   options: z.array(z.string().trim().min(1, 'Lựa chọn đáp án không được để trống'))
     .min(2, 'Câu hỏi phải có ít nhất 2 đáp án lựa chọn'),

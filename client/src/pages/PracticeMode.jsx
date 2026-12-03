@@ -113,14 +113,16 @@ function PracticeMode() {
         />
       </div>
 
-      <QuestionCard
-        question={currentQuestion}
-        questionNumber={currentIndex + 1}
-        totalQuestions={questions.length}
-        selectedOption={selectedOption}
-        answered={answered}
-        onSelectOption={handleSelectOption}
-      />
+      <div key={currentIndex} className="question-transition">
+        <QuestionCard
+          question={currentQuestion}
+          questionNumber={currentIndex + 1}
+          totalQuestions={questions.length}
+          selectedOption={selectedOption}
+          answered={answered}
+          onSelectOption={handleSelectOption}
+        />
+      </div>
 
       {answered && (
         <button className="btn btn-primary" onClick={handleNext}>
