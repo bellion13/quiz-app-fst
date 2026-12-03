@@ -73,6 +73,25 @@ export async function updateSettings(timerConfig) {
   return data;
 }
 
+// Admin: Lấy danh sách model AI khả dụng
+export async function fetchAIModels() {
+  const token = getToken();
+  const res = await fetch(`${API_URL}/ai/models`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+
+  if (res.status === 401) {
+    handleAuthError();
+    throw new Error('Phiên đăng nhập hết hạn.');
+  }
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Không thể tải danh sách model AI.');
+  }
+  return data.models || [];
+}
+
 // Admin: Tạo câu hỏi bằng AI
 export async function generateAIQuestions(payload) {
   const token = getToken();

@@ -28,6 +28,7 @@ import {
   exportQuestions,
   fetchSettings,
   updateSettings,
+  fetchAIModels,
   generateAIQuestions,
   getToken,
   removeToken,
@@ -129,6 +130,7 @@ function Manager() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiSaving, setAiSaving] = useState(false);
   const [aiError, setAiError] = useState(null);
+  const [aiModels, setAiModels] = useState(AI_MODELS);
   const [showAIReplaceConfirmModal, setShowAIReplaceConfirmModal] = useState(false);
 
   // Kiểm tra token khi mount
@@ -388,13 +390,26 @@ function Manager() {
     }
   };
 
-  // Mở modal AI
-  const handleOpenAIModal = () => {
+  // Mở modal AI và tải danh sách model mới nhất
+  const handleOpenAIModal = async () => {
     setAiStep('prompt');
     setAiError(null);
     setAiQuestions([]);
     setAiSelected([]);
     setShowAIModal(true);
+
+    try {
+      const models = await fetchAIModels();
+      if (models.length > 0) {
+        setAiModels(models);
+        setAiForm((prev) => ({
+          ...prev,
+          model: models.some((m) => m.value === prev.model) ? prev.model : models[0].value,
+        }));
+      }
+    } catch {
+      // Giữ danh sách fallback nếu không tải được
+    }
   };
 
   // Gọi AI tạo câu hỏi
@@ -1131,7 +1146,7 @@ function Manager() {
                       onChange={(e) => setAiForm({ ...aiForm, model: e.target.value })}
                       disabled={aiLoading}
                     >
-                      {AI_MODELS.map((m) => (
+                      {aiModels.map((m) => (
                         <option key={m.value} value={m.value}>
                           {m.label}
                         </option>

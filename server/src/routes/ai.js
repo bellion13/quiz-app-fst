@@ -13,13 +13,29 @@ const aiLimiter = rateLimit({
   legacyHeaders: false,
 });
 
-const ALLOWED_MODELS = [
-  'gemini-3.5-flash-lite',
-  'gemini-3.5-flash',
-  'gemini-3.1-pro-preview',
-  'gemini-flash-latest',
-  'gemini-pro-latest',
+const DEFAULT_MODEL = 'gemini-3.5-flash-lite';
+const FALLBACK_MODELS = [
+  { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite' },
+  { value: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
+  { value: 'gemini-flash-latest', label: 'Gemini Flash Latest' },
+  { value: 'gemini-pro-latest', label: 'Gemini Pro Latest' },
 ];
+
+const EXCLUDED_MODEL_KEYWORDS = [
+  'tts',
+  'image',
+  'nano-banana',
+  'lyria',
+  'robotics',
+  'computer-use',
+  'transcribe',
+  'deep-research',
+  'antigravity',
+];
+
+let cachedModels = null;
+let cachedAt = 0;
+const MODELS_CACHE_TTL_MS = 10 * 60 * 1000;
 
 const generateRequestSchema = z.object({
   topic: z.enum(['html', 'css', 'js', 'react', 'all'], {
@@ -28,9 +44,7 @@ const generateRequestSchema = z.object({
   difficulty: z.enum(['easy', 'medium', 'hard', 'random']).optional().default('medium'),
   count: z.number().int('Số câu phải là số nguyên').min(1, 'Tối thiểu 1 câu').optional().default(5),
   prompt: z.string().trim().max(1000, 'Prompt tối đa 1000 ký tự').optional().default(''),
-  model: z.enum(ALLOWED_MODELS, {
-    errorMap: () => ({ message: 'Model AI không hợp lệ' }),
-  }).optional(),
+  model: z.string().trim().regex(/^[a-z0-9._-]+$/i, 'Tên model AI không hợp lệ').optional(),
 });
 
 const TOPIC_NAMES = {
@@ -47,6 +61,56 @@ const DIFFICULTY_NAMES = {
   hard: 'Khó (chuyên sâu / phỏng vấn)',
   random: 'Ngẫu nhiên (trộn đều các mức độ easy, medium và hard)',
 };
+
+// GET /ai/models - Tự động lấy danh sách model Gemini hỗ trợ generateContent (Admin)
+router.get('/models', requireAdmin, async (req, res) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    return res.json({ models: FALLBACK_MODELS, source: 'fallback' });
+  }
+
+  const now = Date.now();
+  if (cachedModels && now - cachedAt < MODELS_CACHE_TTL_MS) {
+    return res.json({ models: cachedModels, source: 'cache' });
+  }
+
+  try {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+      headers: { 'x-goog-api-key': apiKey },
+    });
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok || !Array.isArray(data.models)) {
+      return res.json({ models: FALLBACK_MODELS, source: 'fallback' });
+    }
+
+    const dynamicModels = data.models
+      .filter((m) => {
+        const methods = m.supportedGenerationMethods || [];
+        if (!methods.includes('generateContent')) return false;
+        const id = (m.name || '').replace(/^models\//, '').toLowerCase();
+        if (!id.includes('gemini')) return false;
+        return !EXCLUDED_MODEL_KEYWORDS.some((kw) => id.includes(kw));
+      })
+      .map((m) => {
+        const value = m.name.replace(/^models\//, '');
+        return {
+          value,
+          label: m.displayName || value,
+        };
+      });
+
+    if (dynamicModels.length === 0) {
+      return res.json({ models: FALLBACK_MODELS, source: 'fallback' });
+    }
+
+    cachedModels = dynamicModels;
+    cachedAt = now;
+    res.json({ models: dynamicModels, source: 'live' });
+  } catch {
+    res.json({ models: FALLBACK_MODELS, source: 'fallback' });
+  }
+});
 
 // POST /ai/generate-questions - Dùng Gemini AI sinh câu hỏi trắc nghiệm (Admin)
 router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, next) => {
@@ -97,7 +161,7 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
     const detailPrompt = prompt || 'Tạo các câu hỏi đa dạng, thực tế, trọng tâm và hay gặp khi ôn tập hoặc phỏng vấn về chủ đề này.';
     const userPrompt = `Chủ đề: ${TOPIC_NAMES[topic]}\nĐộ khó: ${DIFFICULTY_NAMES[difficulty]}\nSố lượng câu: ${count}\nYêu cầu chi tiết: ${detailPrompt}`;
 
-    const model = requestedModel || process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+    const model = requestedModel || process.env.GEMINI_MODEL || DEFAULT_MODEL;
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
     const aiResponse = await fetch(geminiUrl, {
@@ -147,7 +211,6 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
       return res.status(502).json({ error: 'AI trả về sai định dạng mảng câu hỏi.' });
     }
 
-    // Lọc & chuẩn hoá từng câu qua Zod schema dùng chung
     const validTopics = ['html', 'css', 'js', 'react'];
     const validDiffs = ['easy', 'medium', 'hard'];
     const validQuestions = [];
