@@ -14,8 +14,8 @@ const aiLimiter = rateLimit({
 });
 
 const generateRequestSchema = z.object({
-  topic: z.enum(['html', 'css', 'js', 'react'], {
-    errorMap: () => ({ message: 'Chủ đề phải là: html, css, js hoặc react' }),
+  topic: z.enum(['html', 'css', 'js', 'react', 'all'], {
+    errorMap: () => ({ message: 'Chủ đề phải là: html, css, js, react hoặc all' }),
   }),
   difficulty: z.enum(['easy', 'medium', 'hard', 'random']).optional().default('medium'),
   count: z.number().int('Số câu phải là số nguyên').min(1, 'Tối thiểu 1 câu').optional().default(5),
@@ -27,6 +27,7 @@ const TOPIC_NAMES = {
   css: 'CSS3',
   js: 'JavaScript (ES6+)',
   react: 'React',
+  all: 'Tất cả 4 chủ đề Frontend (HTML5, CSS3, JavaScript, React) phân bổ đều',
 };
 
 const DIFFICULTY_NAMES = {
@@ -55,6 +56,10 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
 
     const { topic, difficulty, count, prompt } = parsed.data;
 
+    const topicRule = topic === 'all'
+      ? '  "topic": "html" hoặc "css" hoặc "js" hoặc "react" (phân bổ đều các chủ đề),'
+      : `  "topic": "${topic}",`;
+
     const difficultyRule = difficulty === 'random'
       ? '  "difficulty": "easy" hoặc "medium" hoặc "hard" (phân bổ ngẫu nhiên các mức độ),'
       : `  "difficulty": "${difficulty}",`;
@@ -65,7 +70,7 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
       `Trả về DUY NHẤT một mảng JSON gồm đúng ${count} phần tử.`,
       'Mỗi phần tử có cấu trúc:',
       '{',
-      `  "topic": "${topic}",`,
+      topicRule,
       difficultyRule,
       '  "question": "Nội dung câu hỏi (có thể dùng markdown ```js ... ``` nếu có đoạn code)",',
       '  "options": ["Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D"],',
@@ -132,9 +137,17 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
     }
 
     // Lọc & chuẩn hoá từng câu qua Zod schema dùng chung
+    const validTopics = ['html', 'css', 'js', 'react'];
     const validDiffs = ['easy', 'medium', 'hard'];
     const validQuestions = [];
     for (const item of generatedArray) {
+      const rawTopic = typeof item?.topic === 'string' ? item.topic.toLowerCase() : '';
+      const resolvedTopic = topic === 'all'
+        ? (validTopics.includes(rawTopic)
+            ? rawTopic
+            : validTopics[Math.floor(Math.random() * validTopics.length)])
+        : topic;
+
       const resolvedDifficulty = difficulty === 'random'
         ? (validDiffs.includes(item?.difficulty)
             ? item.difficulty
@@ -143,7 +156,7 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
 
       const normalized = {
         ...item,
-        topic,
+        topic: resolvedTopic,
         difficulty: resolvedDifficulty,
       };
       const check = questionSchema.safeParse(normalized);

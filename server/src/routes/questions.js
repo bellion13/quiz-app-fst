@@ -163,10 +163,15 @@ router.delete('/:id', requireAdmin, async (req, res, next) => {
 // POST /questions/import - Import nhiều câu hỏi (mode: 'merge' hoặc 'replace') (Admin)
 router.post('/import', requireAdmin, async (req, res, next) => {
   await db.ensureSchema();
-  const { mode, questions } = req.body;
+  const { mode, questions, replaceTopic } = req.body;
 
   if (!['merge', 'replace'].includes(mode)) {
     return res.status(400).json({ error: 'Chế độ import phải là "merge" (Thêm vào) hoặc "replace" (Thay thế).' });
+  }
+
+  const validReplaceTopics = ['html', 'css', 'js', 'react', 'all'];
+  if (replaceTopic && !validReplaceTopics.includes(replaceTopic)) {
+    return res.status(400).json({ error: 'replaceTopic không hợp lệ.' });
   }
 
   if (!Array.isArray(questions)) {
@@ -215,7 +220,11 @@ router.post('/import', requireAdmin, async (req, res, next) => {
     await client.query('BEGIN');
 
     if (mode === 'replace') {
-      await client.query('DELETE FROM questions');
+      if (replaceTopic && replaceTopic !== 'all') {
+        await client.query('DELETE FROM questions WHERE topic = $1', [replaceTopic]);
+      } else {
+        await client.query('DELETE FROM questions');
+      }
     }
 
     let insertedCount = 0;
@@ -248,8 +257,11 @@ router.post('/import', requireAdmin, async (req, res, next) => {
     await client.query('COMMIT');
 
     if (mode === 'replace') {
+      const scopeLabel = replaceTopic && replaceTopic !== 'all'
+        ? `chủ đề ${replaceTopic.toUpperCase()}`
+        : 'toàn bộ';
       res.json({
-        message: `Đã thay thế toàn bộ bằng ${insertedCount} câu hỏi mới.`,
+        message: `Đã ghi đè ${scopeLabel} bằng ${insertedCount} câu hỏi mới.`,
         inserted: insertedCount,
         skipped: 0,
       });

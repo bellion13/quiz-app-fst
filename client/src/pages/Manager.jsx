@@ -422,7 +422,7 @@ function Manager() {
     try {
       setAiSaving(true);
       setAiError(null);
-      const res = await importQuestions(mode, chosen);
+      const res = await importQuestions(mode, chosen, mode === 'replace' ? aiForm.topic : null);
       setNotification({ type: 'success', message: res.message });
       setShowAIReplaceConfirmModal(false);
       setShowAIModal(false);
@@ -1078,6 +1078,7 @@ function Manager() {
                       onChange={(e) => setAiForm({ ...aiForm, topic: e.target.value })}
                       disabled={aiLoading}
                     >
+                      <option value="all">Tất cả (HTML, CSS, JS, React)</option>
                       <option value="html">HTML</option>
                       <option value="css">CSS</option>
                       <option value="js">JavaScript</option>
@@ -1223,7 +1224,7 @@ function Manager() {
                     onClick={() => handleSaveAIQuestions('replace')}
                     disabled={aiSaving || aiSelected.filter(Boolean).length === 0}
                   >
-                    Ghi đè (Xoá cũ)
+                    {aiForm.topic === 'all' ? 'Ghi đè tất cả' : `Ghi đè ${aiForm.topic.toUpperCase()}`}
                   </button>
                   <button
                     type="button"
@@ -1248,7 +1249,10 @@ function Manager() {
           <div className="modal-card confirm-modal-card">
             <div className="modal-header">
               <h3 className="inline-icon" style={{ color: 'var(--secondary)' }}>
-                <AlertTriangle size={20} /> Xác nhận ghi đè toàn bộ
+                <AlertTriangle size={20} />{' '}
+                {aiForm.topic === 'all'
+                  ? 'Xác nhận ghi đè tất cả chủ đề'
+                  : `Xác nhận ghi đè chủ đề ${aiForm.topic.toUpperCase()}`}
               </h3>
               <button
                 className="btn-close"
@@ -1261,13 +1265,30 @@ function Manager() {
             </div>
 
             <div className="confirm-modal-body">
-              <p>
-                <strong>Bạn có chắc muốn xoá toàn bộ câu hỏi cũ và thay bằng bộ câu hỏi AI vừa tạo?</strong>
-              </p>
-              <p className="helper-text" style={{ marginTop: '8px' }}>
-                Thao tác này không thể hoàn tác. Hiện có <strong>{questions.length}</strong> câu hỏi cũ sẽ bị xoá và thay bằng{' '}
-                <strong>{aiSelected.filter(Boolean).length}</strong> câu hỏi mới.
-              </p>
+              {aiForm.topic === 'all' ? (
+                <>
+                  <p>
+                    <strong>Bạn có chắc muốn xoá toàn bộ câu hỏi của cả 4 chủ đề và thay bằng bộ câu hỏi AI vừa tạo?</strong>
+                  </p>
+                  <p className="helper-text" style={{ marginTop: '8px' }}>
+                    Thao tác này không thể hoàn tác. Hiện có <strong>{questions.length}</strong> câu hỏi cũ sẽ bị xoá và thay bằng{' '}
+                    <strong>{aiSelected.filter(Boolean).length}</strong> câu hỏi mới.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p>
+                    <strong>
+                      Bạn có chắc muốn xoá toàn bộ câu hỏi chủ đề {aiForm.topic.toUpperCase()} và thay bằng bộ câu hỏi AI vừa tạo?
+                    </strong>
+                  </p>
+                  <p className="helper-text" style={{ marginTop: '8px' }}>
+                    Hiện có <strong>{questions.filter((q) => q.topic === aiForm.topic).length}</strong> câu chủ đề{' '}
+                    <strong>{aiForm.topic.toUpperCase()}</strong> sẽ bị thay bằng{' '}
+                    <strong>{aiSelected.filter(Boolean).length}</strong> câu mới. Các chủ đề khác vẫn được giữ nguyên.
+                  </p>
+                </>
+              )}
             </div>
 
             <div className="modal-footer">

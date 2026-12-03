@@ -209,15 +209,20 @@ export async function deleteQuestion(id) {
 }
 
 // Admin: Import câu hỏi
-export async function importQuestions(mode, questions) {
+export async function importQuestions(mode, questions, replaceTopic = null) {
   const token = getToken();
+  const payload = { mode, questions };
+  if (replaceTopic) {
+    payload.replaceTopic = replaceTopic;
+  }
+
   const res = await fetch(`${API_URL}/questions/import`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ mode, questions }),
+    body: JSON.stringify(payload),
   });
 
   if (res.status === 401) {
