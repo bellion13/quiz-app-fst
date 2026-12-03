@@ -392,11 +392,6 @@ function Manager() {
     e.preventDefault();
     setAiError(null);
 
-    if (!aiForm.prompt.trim() || aiForm.prompt.trim().length < 3) {
-      setAiError('Vui lòng nhập yêu cầu chi tiết (ít nhất 3 ký tự).');
-      return;
-    }
-
     try {
       setAiLoading(true);
       const res = await generateAIQuestions({
@@ -1099,14 +1094,13 @@ function Manager() {
                 </div>
 
                 <div className="form-group">
-                  <label>Mô tả nội dung muốn AI tạo (Prompt)</label>
+                  <label>Mô tả thêm (tùy chọn — bỏ trống để AI tự chọn kiến thức trọng tâm)</label>
                   <textarea
                     rows="3"
                     value={aiForm.prompt}
                     onChange={(e) => setAiForm({ ...aiForm, prompt: e.target.value })}
-                    placeholder="Ví dụ: Tạo câu hỏi về React useEffect, dependency array và cleanup function, có kèm đoạn code ví dụ..."
+                    placeholder="Có thể bỏ trống, hoặc nhập chi tiết hơn (VD: Tập trung vào useEffect, cleanup function và có đoạn code ví dụ)..."
                     disabled={aiLoading}
-                    required
                   />
                   <div className="ai-prompt-chips">
                     <span className="helper-text">Gợi ý nhanh:</span>

@@ -19,7 +19,7 @@ const generateRequestSchema = z.object({
   }),
   difficulty: z.enum(['easy', 'medium', 'hard', 'random']).optional().default('medium'),
   count: z.number().int('Số câu phải là số nguyên').min(1, 'Tối thiểu 1 câu').optional().default(5),
-  prompt: z.string().trim().min(3, 'Vui lòng nhập mô tả yêu cầu (ít nhất 3 ký tự)').max(1000, 'Prompt tối đa 1000 ký tự'),
+  prompt: z.string().trim().max(1000, 'Prompt tối đa 1000 ký tự').optional().default(''),
 });
 
 const TOPIC_NAMES = {
@@ -78,7 +78,8 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
       '- Không bọc markdown ```json bên ngoài, chỉ trả JSON hợp lệ.',
     ].join('\n');
 
-    const userPrompt = `Chủ đề: ${TOPIC_NAMES[topic]}\nĐộ khó: ${DIFFICULTY_NAMES[difficulty]}\nSố lượng câu: ${count}\nYêu cầu chi tiết: ${prompt}`;
+    const detailPrompt = prompt || 'Tạo các câu hỏi đa dạng, thực tế, trọng tâm và hay gặp khi ôn tập hoặc phỏng vấn về chủ đề này.';
+    const userPrompt = `Chủ đề: ${TOPIC_NAMES[topic]}\nĐộ khó: ${DIFFICULTY_NAMES[difficulty]}\nSố lượng câu: ${count}\nYêu cầu chi tiết: ${detailPrompt}`;
 
     const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
