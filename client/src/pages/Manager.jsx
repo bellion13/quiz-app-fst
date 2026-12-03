@@ -120,6 +120,7 @@ function Manager() {
   const [aiLoading, setAiLoading] = useState(false);
   const [aiSaving, setAiSaving] = useState(false);
   const [aiError, setAiError] = useState(null);
+  const [showAIReplaceConfirmModal, setShowAIReplaceConfirmModal] = useState(false);
 
   // Kiểm tra token khi mount
   useEffect(() => {
@@ -410,8 +411,8 @@ function Manager() {
     }
   };
 
-  // Lưu các câu AI đã chọn vào DB
-  const handleSaveAIQuestions = async () => {
+  // Thực thi lưu câu AI vào DB (merge hoặc replace)
+  const runSaveAIQuestions = async (mode) => {
     const chosen = aiQuestions.filter((_, idx) => aiSelected[idx]);
     if (chosen.length === 0) {
       setAiError('Vui lòng chọn ít nhất 1 câu hỏi để lưu.');
@@ -421,15 +422,33 @@ function Manager() {
     try {
       setAiSaving(true);
       setAiError(null);
-      const res = await importQuestions('merge', chosen);
+      const res = await importQuestions(mode, chosen);
       setNotification({ type: 'success', message: res.message });
+      setShowAIReplaceConfirmModal(false);
       setShowAIModal(false);
       await loadData();
     } catch (err) {
+      setShowAIReplaceConfirmModal(false);
       setAiError(err.message);
     } finally {
       setAiSaving(false);
     }
+  };
+
+  // Lưu hoặc Ghi đè các câu AI đã chọn
+  const handleSaveAIQuestions = async (mode = 'merge') => {
+    const chosen = aiQuestions.filter((_, idx) => aiSelected[idx]);
+    if (chosen.length === 0) {
+      setAiError('Vui lòng chọn ít nhất 1 câu hỏi để lưu.');
+      return;
+    }
+
+    if (mode === 'replace') {
+      setShowAIReplaceConfirmModal(true);
+      return;
+    }
+
+    await runSaveAIQuestions('merge');
   };
 
   // Lọc câu hỏi theo topic, độ khó và từ khoá tìm kiếm
@@ -1189,7 +1208,7 @@ function Manager() {
                   ))}
                 </div>
 
-                <div className="modal-footer">
+                <div className="modal-footer" style={{ flexWrap: 'wrap' }}>
                   <button
                     type="button"
                     className="btn btn-outline"
@@ -1200,17 +1219,75 @@ function Manager() {
                   </button>
                   <button
                     type="button"
+                    className="btn btn-secondary"
+                    onClick={() => handleSaveAIQuestions('replace')}
+                    disabled={aiSaving || aiSelected.filter(Boolean).length === 0}
+                  >
+                    Ghi đè (Xoá cũ)
+                  </button>
+                  <button
+                    type="button"
                     className="btn btn-primary"
-                    onClick={handleSaveAIQuestions}
+                    onClick={() => handleSaveAIQuestions('merge')}
                     disabled={aiSaving || aiSelected.filter(Boolean).length === 0}
                   >
                     {aiSaving
                       ? 'Đang lưu...'
-                      : `Lưu ${aiSelected.filter(Boolean).length} câu vào ngân hàng`}
+                      : `Thêm ${aiSelected.filter(Boolean).length} câu`}
                   </button>
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* MODAL XÁC NHẬN GHI ĐÈ TỪ AI */}
+      {showAIReplaceConfirmModal && (
+        <div className="modal-backdrop modal-backdrop-top">
+          <div className="modal-card confirm-modal-card">
+            <div className="modal-header">
+              <h3 className="inline-icon" style={{ color: 'var(--secondary)' }}>
+                <AlertTriangle size={20} /> Xác nhận ghi đè toàn bộ
+              </h3>
+              <button
+                className="btn-close"
+                onClick={() => setShowAIReplaceConfirmModal(false)}
+                disabled={aiSaving}
+                aria-label="Đóng"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="confirm-modal-body">
+              <p>
+                <strong>Bạn có chắc muốn xoá toàn bộ câu hỏi cũ và thay bằng bộ câu hỏi AI vừa tạo?</strong>
+              </p>
+              <p className="helper-text" style={{ marginTop: '8px' }}>
+                Thao tác này không thể hoàn tác. Hiện có <strong>{questions.length}</strong> câu hỏi cũ sẽ bị xoá và thay bằng{' '}
+                <strong>{aiSelected.filter(Boolean).length}</strong> câu hỏi mới.
+              </p>
+            </div>
+
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="btn btn-outline"
+                onClick={() => setShowAIReplaceConfirmModal(false)}
+                disabled={aiSaving}
+              >
+                Huỷ
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => runSaveAIQuestions('replace')}
+                disabled={aiSaving}
+              >
+                {aiSaving ? 'Đang ghi đè...' : 'Xác nhận ghi đè'}
+              </button>
+            </div>
           </div>
         </div>
       )}
