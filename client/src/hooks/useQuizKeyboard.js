@@ -5,6 +5,7 @@ import { useEffect } from 'react';
  * - Phím 1..9: chọn đáp án tương ứng
  * - Enter / ArrowRight: câu tiếp theo
  * - ArrowLeft: câu trước
+ * - Ctrl + Enter (hoặc Cmd + Enter): nộp bài
  */
 export function useQuizKeyboard({
   enabled = true,
@@ -12,14 +13,24 @@ export function useQuizKeyboard({
   onSelect,
   onNext,
   onPrev,
+  onSubmit,
 }) {
   useEffect(() => {
     if (!enabled) return;
 
     const handleKeyDown = (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        if (onSubmit) {
+          e.preventDefault();
+          onSubmit();
+        }
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
 
       if (e.key >= '1' && e.key <= '9') {
         const index = parseInt(e.key, 10) - 1;
@@ -48,5 +59,5 @@ export function useQuizKeyboard({
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [enabled, optionsCount, onSelect, onNext, onPrev]);
+  }, [enabled, optionsCount, onSelect, onNext, onPrev, onSubmit]);
 }

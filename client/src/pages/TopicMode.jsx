@@ -121,9 +121,9 @@ function TopicMode() {
     }
   }, [currentIndex]);
 
-  const handleSubmit = () => {
+  const handleSubmit = useCallback(() => {
     setSubmitted(true);
-  };
+  }, []);
 
   const wrongQuestions = questions.filter((q, i) => answers[i] !== q.answer);
 
@@ -148,6 +148,7 @@ function TopicMode() {
     onSelect: handleSelectOption,
     onNext: currentIndex < questions.length - 1 ? handleNext : undefined,
     onPrev: currentIndex > 0 ? handlePrev : undefined,
+    onSubmit: handleSubmit,
   });
 
   if (loading) return <Loading />;
@@ -281,8 +282,9 @@ function TopicMode() {
           className="btn btn-secondary"
           onClick={handleSubmit}
           style={{ marginLeft: 'auto' }}
+          title="Phím tắt: Ctrl + Enter"
         >
-          Nộp bài ({answeredCount}/{questions.length})
+          Nộp bài ({answeredCount}/{questions.length}) · Ctrl+Enter
         </button>
       </div>
     </div>
