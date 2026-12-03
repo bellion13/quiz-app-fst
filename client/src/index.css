@@ -622,31 +622,6 @@ h3 {
   max-width: 720px;
 }
 
-.ai-prompt-chips {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin-top: 8px;
-}
-
-.ai-chip {
-  padding: 4px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--border-color);
-  background: var(--bg-subtle);
-  color: var(--text-secondary);
-  font-size: 0.78rem;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.ai-chip:hover:not(:disabled) {
-  border-color: var(--primary);
-  color: var(--primary);
-  background: var(--bg-hover);
-}
-
 .ai-preview-topbar {
   display: flex;
   justify-content: space-between;

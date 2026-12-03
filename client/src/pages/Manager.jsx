@@ -1102,25 +1102,6 @@ function Manager() {
                     placeholder="Có thể bỏ trống, hoặc nhập chi tiết hơn (VD: Tập trung vào useEffect, cleanup function và có đoạn code ví dụ)..."
                     disabled={aiLoading}
                   />
-                  <div className="ai-prompt-chips">
-                    <span className="helper-text">Gợi ý nhanh:</span>
-                    {[
-                      { topic: 'react', text: 'useEffect, cleanup và dependency array kèm đoạn code' },
-                      { topic: 'js', text: 'Closure, Promise, async/await và Event Loop kèm đoạn code' },
-                      { topic: 'css', text: 'Flexbox, CSS Grid và Specificity' },
-                      { topic: 'html', text: 'Semantic HTML, Form và Accessibility' },
-                    ].map((chip, idx) => (
-                      <button
-                        key={idx}
-                        type="button"
-                        className="ai-chip"
-                        disabled={aiLoading}
-                        onClick={() => setAiForm({ ...aiForm, topic: chip.topic, prompt: chip.text })}
-                      >
-                        {chip.text}
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 <div className="modal-footer">
