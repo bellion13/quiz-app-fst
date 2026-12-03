@@ -1,4 +1,5 @@
-import { Lightbulb } from 'lucide-react';
+import { Lightbulb, Keyboard } from 'lucide-react';
+import FormattedText from './FormattedText';
 
 function QuestionCard({
   question,
@@ -13,7 +14,9 @@ function QuestionCard({
       <div className="question-counter">
         Câu {questionNumber} / {totalQuestions}
       </div>
-      <div className="question-text">{question.question}</div>
+      <div className="question-text">
+        <FormattedText text={question.question} />
+      </div>
 
       <ul className="options-list">
         {question.options.map((option, index) => {
@@ -36,7 +39,8 @@ function QuestionCard({
                 onClick={() => onSelectOption(index)}
                 disabled={answered}
               >
-                {option}
+                <span className="option-key">{index + 1}</span>
+                <span className="option-label">{option}</span>
               </button>
             </li>
           );
@@ -46,9 +50,18 @@ function QuestionCard({
       {answered && question.explanation && (
         <div className="explanation inline-icon-start">
           <Lightbulb size={18} style={{ flexShrink: 0, marginTop: '2px', color: '#d97706' }} />
-          <span>{question.explanation}</span>
+          <div>
+            <FormattedText text={question.explanation} />
+          </div>
         </div>
       )}
+
+      <div className="keyboard-hint inline-icon">
+        <Keyboard size={14} />
+        <span>
+          Phím tắt: <strong>1–{question.options.length}</strong> chọn đáp án · <strong>Enter / →</strong> câu tiếp
+        </span>
+      </div>
     </div>
   );
 }
