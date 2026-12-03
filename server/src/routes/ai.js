@@ -161,36 +161,63 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
     const detailPrompt = prompt || 'Tạo các câu hỏi đa dạng, thực tế, trọng tâm và hay gặp khi ôn tập hoặc phỏng vấn về chủ đề này.';
     const userPrompt = `Chủ đề: ${TOPIC_NAMES[topic]}\nĐộ khó: ${DIFFICULTY_NAMES[difficulty]}\nSố lượng câu: ${count}\nYêu cầu chi tiết: ${detailPrompt}`;
 
-    const model = requestedModel || process.env.GEMINI_MODEL || DEFAULT_MODEL;
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+    const primaryModel = requestedModel || process.env.GEMINI_MODEL || DEFAULT_MODEL;
+    const candidateModels = [
+      primaryModel,
+      ...['gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-flash-latest'].filter(
+        (m) => m !== primaryModel
+      ),
+    ];
 
-    const aiResponse = await fetch(geminiUrl, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey,
+    const requestBody = JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: systemInstruction }],
       },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstruction }],
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: userPrompt }],
         },
-        contents: [
-          {
-            role: 'user',
-            parts: [{ text: userPrompt }],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.7,
-          responseMimeType: 'application/json',
-        },
-      }),
+      ],
+      generationConfig: {
+        temperature: 0.7,
+        responseMimeType: 'application/json',
+      },
     });
 
-    const aiJson = await aiResponse.json().catch(() => ({}));
+    let aiResponse = null;
+    let aiJson = {};
+    let modelUsed = primaryModel;
 
-    if (!aiResponse.ok) {
-      const apiMsg = aiJson?.error?.message || `Gemini API lỗi (HTTP ${aiResponse.status})`;
+    for (const candidate of candidateModels) {
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${candidate}:generateContent`;
+      aiResponse = await fetch(geminiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': apiKey,
+        },
+        body: requestBody,
+      });
+
+      aiJson = await aiResponse.json().catch(() => ({}));
+      modelUsed = candidate;
+
+      if (aiResponse.ok) break;
+
+      const msg = (aiJson?.error?.message || '').toLowerCase();
+      const isOverloaded =
+        aiResponse.status === 503 ||
+        aiResponse.status === 429 ||
+        msg.includes('high demand') ||
+        msg.includes('overloaded');
+
+      // Chỉ fallback sang model khác khi model hiện tại bị quá tải tạm thời
+      if (!isOverloaded) break;
+    }
+
+    if (!aiResponse || !aiResponse.ok) {
+      const apiMsg = aiJson?.error?.message || `Gemini API lỗi (HTTP ${aiResponse?.status || 502})`;
       return res.status(502).json({ error: `Không thể tạo câu hỏi từ AI: ${apiMsg}` });
     }
 
@@ -245,7 +272,11 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
 
     res.json({
       questions: validQuestions,
-      message: `AI đã tạo thành công ${validQuestions.length} câu hỏi.`,
+      modelUsed,
+      message:
+        modelUsed !== primaryModel
+          ? `AI đã tạo thành công ${validQuestions.length} câu hỏi (tự chuyển sang ${modelUsed} do ${primaryModel} đang bận).`
+          : `AI đã tạo thành công ${validQuestions.length} câu hỏi.`,
     });
   } catch (error) {
     next(error);
