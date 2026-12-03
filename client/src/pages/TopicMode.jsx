@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Clock } from 'lucide-react';
+import { Clock, ChevronLeft, ChevronRight } from 'lucide-react';
 import { fetchQuestions, fetchSettings, shuffleQuestions } from '../utils/api';
 import { useQuizKeyboard } from '../hooks/useQuizKeyboard';
 import QuestionCard from '../components/QuestionCard';
@@ -18,6 +18,7 @@ const TOPIC_LABELS = {
 };
 
 const MAX_QUESTIONS = 10;
+const REVIEW_PAGE_SIZE = 10;
 const SECONDS_PER_QUESTION = 30;
 
 function formatTime(totalSeconds) {
@@ -32,6 +33,7 @@ function TopicMode() {
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState({}); // { questionIndex: selectedOption }
   const [submitted, setSubmitted] = useState(false);
+  const [reviewPage, setReviewPage] = useState(1);
   const [timedOut, setTimedOut] = useState(false);
   const [timeLeft, setTimeLeft] = useState(0);
   const [timerConfig, setTimerConfig] = useState({
@@ -59,6 +61,7 @@ function TopicMode() {
     setCurrentIndex(0);
     setAnswers({});
     setSubmitted(false);
+    setReviewPage(1);
     setTimedOut(false);
     setTimeLeft(computeInitialTime(shuffled.length, config));
   };
@@ -157,6 +160,10 @@ function TopicMode() {
 
   if (submitted) {
     const score = getScore();
+    const totalReviewPages = Math.max(1, Math.ceil(questions.length / REVIEW_PAGE_SIZE));
+    const safeReviewPage = Math.min(reviewPage, totalReviewPages);
+    const reviewStart = (safeReviewPage - 1) * REVIEW_PAGE_SIZE;
+    const paginatedReview = questions.slice(reviewStart, reviewStart + REVIEW_PAGE_SIZE);
 
     return (
       <div>
@@ -179,20 +186,21 @@ function TopicMode() {
 
         <h3 style={{ marginTop: '24px', marginBottom: '16px' }}>Xem lại bài làm</h3>
         <div className="review-list">
-          {questions.map((q, i) => {
-            const isCorrect = answers[i] === q.answer;
+          {paginatedReview.map((q, idx) => {
+            const realIndex = reviewStart + idx;
+            const isCorrect = answers[realIndex] === q.answer;
             return (
               <div
-                key={i}
+                key={realIndex}
                 className={`review-item ${isCorrect ? 'correct-review' : 'incorrect-review'}`}
               >
                 <div className="review-question">
-                  Câu {i + 1}: <FormattedText text={q.question} />
+                  Câu {realIndex + 1}: <FormattedText text={q.question} />
                 </div>
                 <div className="review-answer">
-                  {answers[i] !== undefined ? (
+                  {answers[realIndex] !== undefined ? (
                     <>
-                      <div>Bạn chọn: {q.options[answers[i]]}</div>
+                      <div>Bạn chọn: {q.options[answers[realIndex]]}</div>
                       {!isCorrect && (
                         <div style={{ color: 'var(--correct-text)', marginTop: '4px', fontWeight: 600 }}>
                           Đáp án đúng: {q.options[q.answer]}
@@ -211,6 +219,33 @@ function TopicMode() {
               </div>
             );
           })}
+        </div>
+
+        <div className="pagination-bar" style={{ marginTop: '16px' }}>
+          <span className="pagination-info">
+            Hiển thị {reviewStart + 1}–{Math.min(reviewStart + REVIEW_PAGE_SIZE, questions.length)} / {questions.length} câu
+          </span>
+          <div className="pagination-controls">
+            <button
+              type="button"
+              className="btn btn-outline btn-sm inline-icon"
+              disabled={safeReviewPage <= 1}
+              onClick={() => setReviewPage((p) => Math.max(1, p - 1))}
+            >
+              <ChevronLeft size={14} /> Trước
+            </button>
+            <span className="pagination-page">
+              Trang {safeReviewPage} / {totalReviewPages}
+            </span>
+            <button
+              type="button"
+              className="btn btn-outline btn-sm inline-icon"
+              disabled={safeReviewPage >= totalReviewPages}
+              onClick={() => setReviewPage((p) => Math.min(totalReviewPages, p + 1))}
+            >
+              Sau <ChevronRight size={14} />
+            </button>
+          </div>
         </div>
       </div>
     );
