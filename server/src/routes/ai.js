@@ -17,7 +17,7 @@ const generateRequestSchema = z.object({
   topic: z.enum(['html', 'css', 'js', 'react'], {
     errorMap: () => ({ message: 'Chủ đề phải là: html, css, js hoặc react' }),
   }),
-  difficulty: z.enum(['easy', 'medium', 'hard']).optional().default('medium'),
+  difficulty: z.enum(['easy', 'medium', 'hard', 'random']).optional().default('medium'),
   count: z.number().int('Số câu phải là số nguyên').min(1, 'Tối thiểu 1 câu').optional().default(5),
   prompt: z.string().trim().min(3, 'Vui lòng nhập mô tả yêu cầu (ít nhất 3 ký tự)').max(1000, 'Prompt tối đa 1000 ký tự'),
 });
@@ -33,6 +33,7 @@ const DIFFICULTY_NAMES = {
   easy: 'Dễ (cơ bản)',
   medium: 'Trung bình (thực hành)',
   hard: 'Khó (chuyên sâu / phỏng vấn)',
+  random: 'Ngẫu nhiên (trộn đều các mức độ easy, medium và hard)',
 };
 
 // POST /ai/generate-questions - Dùng Gemini AI sinh câu hỏi trắc nghiệm (Admin)
@@ -54,6 +55,10 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
 
     const { topic, difficulty, count, prompt } = parsed.data;
 
+    const difficultyRule = difficulty === 'random'
+      ? '  "difficulty": "easy" hoặc "medium" hoặc "hard" (phân bổ ngẫu nhiên các mức độ),'
+      : `  "difficulty": "${difficulty}",`;
+
     const systemInstruction = [
       'Bạn là giảng viên Frontend giàu kinh nghiệm.',
       'Hãy tạo câu hỏi trắc nghiệm tiếng Việt rõ ràng, chính xác, không mơ hồ.',
@@ -61,7 +66,7 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
       'Mỗi phần tử có cấu trúc:',
       '{',
       `  "topic": "${topic}",`,
-      `  "difficulty": "${difficulty}",`,
+      difficultyRule,
       '  "question": "Nội dung câu hỏi (có thể dùng markdown ```js ... ``` nếu có đoạn code)",',
       '  "options": ["Đáp án A", "Đáp án B", "Đáp án C", "Đáp án D"],',
       '  "answer": 0,',
@@ -126,12 +131,19 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
     }
 
     // Lọc & chuẩn hoá từng câu qua Zod schema dùng chung
+    const validDiffs = ['easy', 'medium', 'hard'];
     const validQuestions = [];
     for (const item of generatedArray) {
+      const resolvedDifficulty = difficulty === 'random'
+        ? (validDiffs.includes(item?.difficulty)
+            ? item.difficulty
+            : validDiffs[Math.floor(Math.random() * validDiffs.length)])
+        : difficulty;
+
       const normalized = {
         ...item,
         topic,
-        difficulty,
+        difficulty: resolvedDifficulty,
       };
       const check = questionSchema.safeParse(normalized);
       if (check.success) {

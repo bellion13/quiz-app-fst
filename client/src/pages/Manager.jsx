@@ -1078,6 +1078,7 @@ function Manager() {
                       onChange={(e) => setAiForm({ ...aiForm, difficulty: e.target.value })}
                       disabled={aiLoading}
                     >
+                      <option value="random">Ngẫu nhiên (Dễ / TB / Khó)</option>
                       <option value="easy">Dễ</option>
                       <option value="medium">Trung bình</option>
                       <option value="hard">Khó</option>
