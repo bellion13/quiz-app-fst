@@ -17,6 +17,7 @@ import {
   Clock,
   ChevronLeft,
   ChevronRight,
+  Sparkles,
 } from 'lucide-react';
 import {
   fetchQuestions,
@@ -27,11 +28,13 @@ import {
   exportQuestions,
   fetchSettings,
   updateSettings,
+  generateAIQuestions,
   getToken,
   removeToken,
   verifyToken,
 } from '../utils/api';
 import Loading from '../components/Loading';
+import FormattedText from '../components/FormattedText';
 
 const TOPICS = [
   { value: 'all', label: 'Tất cả chủ đề' },
@@ -102,6 +105,21 @@ function Manager() {
   });
   const [timerError, setTimerError] = useState(null);
   const [timerSaving, setTimerSaving] = useState(false);
+
+  // AI Generator Modal State
+  const [showAIModal, setShowAIModal] = useState(false);
+  const [aiStep, setAiStep] = useState('prompt'); // 'prompt' | 'preview'
+  const [aiForm, setAiForm] = useState({
+    topic: 'react',
+    difficulty: 'medium',
+    count: 5,
+    prompt: '',
+  });
+  const [aiQuestions, setAiQuestions] = useState([]);
+  const [aiSelected, setAiSelected] = useState([]);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiSaving, setAiSaving] = useState(false);
+  const [aiError, setAiError] = useState(null);
 
   // Kiểm tra token khi mount
   useEffect(() => {
@@ -360,6 +378,65 @@ function Manager() {
     }
   };
 
+  // Mở modal AI
+  const handleOpenAIModal = () => {
+    setAiStep('prompt');
+    setAiError(null);
+    setAiQuestions([]);
+    setAiSelected([]);
+    setShowAIModal(true);
+  };
+
+  // Gọi AI tạo câu hỏi
+  const handleGenerateAI = async (e) => {
+    e.preventDefault();
+    setAiError(null);
+
+    if (!aiForm.prompt.trim() || aiForm.prompt.trim().length < 3) {
+      setAiError('Vui lòng nhập yêu cầu chi tiết (ít nhất 3 ký tự).');
+      return;
+    }
+
+    try {
+      setAiLoading(true);
+      const res = await generateAIQuestions({
+        topic: aiForm.topic,
+        difficulty: aiForm.difficulty,
+        count: Number(aiForm.count),
+        prompt: aiForm.prompt.trim(),
+      });
+      setAiQuestions(res.questions);
+      setAiSelected(res.questions.map(() => true));
+      setAiStep('preview');
+    } catch (err) {
+      setAiError(err.message);
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  // Lưu các câu AI đã chọn vào DB
+  const handleSaveAIQuestions = async () => {
+    const chosen = aiQuestions.filter((_, idx) => aiSelected[idx]);
+    if (chosen.length === 0) {
+      setAiError('Vui lòng chọn ít nhất 1 câu hỏi để lưu.');
+      return;
+    }
+
+    try {
+      setAiSaving(true);
+      setAiError(null);
+      const res = await importQuestions('merge', chosen);
+      setNotification({ type: 'success', message: res.message });
+      setShowAIModal(false);
+      await loadData();
+    } catch (err) {
+      setAiError(err.message);
+    } finally {
+      setAiSaving(false);
+    }
+  };
+
   // Lọc câu hỏi theo topic, độ khó và từ khoá tìm kiếm
   const filteredQuestions = useMemo(() => {
     const keyword = searchQuery.trim().toLowerCase();
@@ -420,6 +497,9 @@ function Manager() {
         <div className="toolbar-left">
           <button className="btn btn-primary inline-icon" onClick={handleOpenAdd}>
             <Plus size={16} /> Thêm câu hỏi
+          </button>
+          <button className="btn btn-ai inline-icon" onClick={handleOpenAIModal}>
+            <Sparkles size={16} /> Tạo đề bằng AI
           </button>
           <button className="btn btn-outline inline-icon" onClick={() => setShowImportModal(true)}>
             <Upload size={16} /> Import JSON
@@ -950,6 +1030,212 @@ function Manager() {
                 {importLoading ? 'Đang xử lý...' : (importMode === 'replace' ? 'Thay thế toàn bộ' : 'Import câu hỏi')}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL TẠO CÂU HỎI BẰNG AI */}
+      {showAIModal && (
+        <div className="modal-backdrop">
+          <div className="modal-card ai-modal-card">
+            <div className="modal-header">
+              <h3 className="inline-icon">
+                <Sparkles size={18} style={{ color: '#8b5cf6' }} /> Tạo đề trắc nghiệm bằng AI
+              </h3>
+              <button
+                className="btn-close"
+                onClick={() => setShowAIModal(false)}
+                disabled={aiLoading || aiSaving}
+                aria-label="Đóng"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            {aiError && <div className="error-alert">{aiError}</div>}
+
+            {aiStep === 'prompt' ? (
+              <form onSubmit={handleGenerateAI}>
+                <div className="form-row-3">
+                  <div className="form-group">
+                    <label>Chủ đề</label>
+                    <select
+                      value={aiForm.topic}
+                      onChange={(e) => setAiForm({ ...aiForm, topic: e.target.value })}
+                      disabled={aiLoading}
+                    >
+                      <option value="html">HTML</option>
+                      <option value="css">CSS</option>
+                      <option value="js">JavaScript</option>
+                      <option value="react">React</option>
+                    </select>
+                  </div>
+
+                  <div className="form-group">
+                    <label>Độ khó</label>
+                    <select
+                      value={aiForm.difficulty}
+                      onChange={(e) => setAiForm({ ...aiForm, difficulty: e.target.value })}
+                      disabled={aiLoading}
+                    >
+                      <option value="easy">Dễ</option>
+                      <option value="medium">Trung bình</option>
+                      <option value="hard">Khó</option>
+                    </select>
+                  </div>
+
+                  <div className="form-group">
+                    <label>Số câu (1–15)</label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="15"
+                      value={aiForm.count}
+                      onChange={(e) => setAiForm({ ...aiForm, count: e.target.value })}
+                      disabled={aiLoading}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="form-group">
+                  <label>Mô tả nội dung muốn AI tạo (Prompt)</label>
+                  <textarea
+                    rows="3"
+                    value={aiForm.prompt}
+                    onChange={(e) => setAiForm({ ...aiForm, prompt: e.target.value })}
+                    placeholder="Ví dụ: Tạo câu hỏi về React useEffect, dependency array và cleanup function, có kèm đoạn code ví dụ..."
+                    disabled={aiLoading}
+                    required
+                  />
+                  <div className="ai-prompt-chips">
+                    <span className="helper-text">Gợi ý nhanh:</span>
+                    {[
+                      { topic: 'react', text: 'useEffect, cleanup và dependency array kèm đoạn code' },
+                      { topic: 'js', text: 'Closure, Promise, async/await và Event Loop kèm đoạn code' },
+                      { topic: 'css', text: 'Flexbox, CSS Grid và Specificity' },
+                      { topic: 'html', text: 'Semantic HTML, Form và Accessibility' },
+                    ].map((chip, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        className="ai-chip"
+                        disabled={aiLoading}
+                        onClick={() => setAiForm({ ...aiForm, topic: chip.topic, prompt: chip.text })}
+                      >
+                        {chip.text}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => setShowAIModal(false)}
+                    disabled={aiLoading}
+                  >
+                    Đóng
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn btn-ai inline-icon"
+                    disabled={aiLoading}
+                  >
+                    <Sparkles size={16} />
+                    {aiLoading ? 'AI đang soạn đề...' : 'Tạo câu hỏi'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div>
+                <div className="ai-preview-topbar">
+                  <span>
+                    Đã tạo <strong>{aiQuestions.length}</strong> câu · Đang chọn{' '}
+                    <strong>{aiSelected.filter(Boolean).length}</strong> câu
+                  </span>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                      const allSelected = aiSelected.every(Boolean);
+                      setAiSelected(aiQuestions.map(() => !allSelected));
+                    }}
+                  >
+                    {aiSelected.every(Boolean) ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}
+                  </button>
+                </div>
+
+                <div className="ai-preview-list">
+                  {aiQuestions.map((q, idx) => (
+                    <label
+                      key={idx}
+                      className={`ai-preview-item ${aiSelected[idx] ? 'selected' : ''}`}
+                    >
+                      <div className="ai-preview-head">
+                        <input
+                          type="checkbox"
+                          checked={!!aiSelected[idx]}
+                          onChange={() => {
+                            const next = [...aiSelected];
+                            next[idx] = !next[idx];
+                            setAiSelected(next);
+                          }}
+                        />
+                        <strong>Câu {idx + 1}</strong>
+                        <span className={`badge badge-${q.topic}`}>{q.topic.toUpperCase()}</span>
+                        <span className={`badge badge-diff-${q.difficulty || 'medium'}`}>
+                          {DIFFICULTY_LABELS[q.difficulty || 'medium']}
+                        </span>
+                      </div>
+
+                      <div className="ai-preview-question">
+                        <FormattedText text={q.question} />
+                      </div>
+
+                      <ul className="ai-preview-options">
+                        {q.options.map((opt, optIdx) => (
+                          <li
+                            key={optIdx}
+                            className={optIdx === q.answer ? 'is-correct' : ''}
+                          >
+                            {optIdx + 1}. {opt}
+                          </li>
+                        ))}
+                      </ul>
+
+                      {q.explanation && (
+                        <div className="table-explanation" style={{ marginTop: '6px' }}>
+                          <FormattedText text={q.explanation} />
+                        </div>
+                      )}
+                    </label>
+                  ))}
+                </div>
+
+                <div className="modal-footer">
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => setAiStep('prompt')}
+                    disabled={aiSaving}
+                  >
+                    ← Nhập lại prompt
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleSaveAIQuestions}
+                    disabled={aiSaving || aiSelected.filter(Boolean).length === 0}
+                  >
+                    {aiSaving
+                      ? 'Đang lưu...'
+                      : `Lưu ${aiSelected.filter(Boolean).length} câu vào ngân hàng`}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -4,6 +4,7 @@ const cors = require('cors');
 const questionRoutes = require('./routes/questions');
 const authRoutes = require('./routes/auth');
 const settingsRoutes = require('./routes/settings');
+const aiRoutes = require('./routes/ai');
 const db = require('./db');
 
 const app = express();
@@ -42,6 +43,7 @@ app.get('/health', (req, res) => {
 app.use('/auth', authRoutes);
 app.use('/questions', questionRoutes);
 app.use('/settings', settingsRoutes);
+app.use('/ai', aiRoutes);
 
 // Error handling middleware
 app.use((err, req, res, next) => {

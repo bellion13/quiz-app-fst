@@ -73,6 +73,30 @@ export async function updateSettings(timerConfig) {
   return data;
 }
 
+// Admin: Tạo câu hỏi bằng AI
+export async function generateAIQuestions(payload) {
+  const token = getToken();
+  const res = await fetch(`${API_URL}/ai/generate-questions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (res.status === 401) {
+    handleAuthError();
+    throw new Error('Phiên đăng nhập hết hạn.');
+  }
+
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || 'Không thể tạo câu hỏi từ AI.');
+  }
+  return data;
+}
+
 // Admin: Đăng nhập
 export async function loginAdmin(username, password) {
   const res = await fetch(`${API_URL}/auth/login`, {
