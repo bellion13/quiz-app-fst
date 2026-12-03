@@ -18,7 +18,7 @@ const generateRequestSchema = z.object({
     errorMap: () => ({ message: 'Chủ đề phải là: html, css, js hoặc react' }),
   }),
   difficulty: z.enum(['easy', 'medium', 'hard']).optional().default('medium'),
-  count: z.number().int().min(1, 'Tối thiểu 1 câu').max(15, 'Tối đa 15 câu mỗi lần').optional().default(5),
+  count: z.number().int('Số câu phải là số nguyên').min(1, 'Tối thiểu 1 câu').optional().default(5),
   prompt: z.string().trim().min(3, 'Vui lòng nhập mô tả yêu cầu (ít nhất 3 ký tự)').max(1000, 'Prompt tối đa 1000 ký tự'),
 });
 

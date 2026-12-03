@@ -1085,11 +1085,10 @@ function Manager() {
                   </div>
 
                   <div className="form-group">
-                    <label>Số câu (1–15)</label>
+                    <label>Số câu</label>
                     <input
                       type="number"
                       min="1"
-                      max="15"
                       value={aiForm.count}
                       onChange={(e) => setAiForm({ ...aiForm, count: e.target.value })}
                       disabled={aiLoading}
