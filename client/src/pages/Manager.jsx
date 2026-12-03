@@ -57,6 +57,14 @@ const DIFFICULTY_LABELS = {
   hard: 'Khó',
 };
 
+const AI_MODELS = [
+  { value: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash Lite (Nhanh, nhẹ)' },
+  { value: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash (Cân bằng)' },
+  { value: 'gemini-3.1-pro-preview', label: 'Gemini 3.1 Pro (Chuyên sâu)' },
+  { value: 'gemini-flash-latest', label: 'Gemini Flash Latest' },
+  { value: 'gemini-pro-latest', label: 'Gemini Pro Latest' },
+];
+
 const PAGE_SIZE = 10;
 
 function Manager() {
@@ -113,6 +121,7 @@ function Manager() {
     topic: 'react',
     difficulty: 'medium',
     count: 5,
+    model: 'gemini-3.5-flash-lite',
     prompt: '',
   });
   const [aiQuestions, setAiQuestions] = useState([]);
@@ -399,6 +408,7 @@ function Manager() {
         topic: aiForm.topic,
         difficulty: aiForm.difficulty,
         count: Number(aiForm.count),
+        model: aiForm.model,
         prompt: aiForm.prompt.trim(),
       });
       setAiQuestions(res.questions);
@@ -1070,7 +1080,7 @@ function Manager() {
 
             {aiStep === 'prompt' ? (
               <form onSubmit={handleGenerateAI}>
-                <div className="form-row-3">
+                <div className="form-row-2">
                   <div className="form-group">
                     <label>Chủ đề</label>
                     <select
@@ -1099,7 +1109,9 @@ function Manager() {
                       <option value="hard">Khó</option>
                     </select>
                   </div>
+                </div>
 
+                <div className="form-row-2">
                   <div className="form-group">
                     <label>Số câu</label>
                     <input
@@ -1110,6 +1122,21 @@ function Manager() {
                       disabled={aiLoading}
                       required
                     />
+                  </div>
+
+                  <div className="form-group">
+                    <label>Model AI</label>
+                    <select
+                      value={aiForm.model}
+                      onChange={(e) => setAiForm({ ...aiForm, model: e.target.value })}
+                      disabled={aiLoading}
+                    >
+                      {AI_MODELS.map((m) => (
+                        <option key={m.value} value={m.value}>
+                          {m.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 

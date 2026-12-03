@@ -13,6 +13,14 @@ const aiLimiter = rateLimit({
   legacyHeaders: false,
 });
 
+const ALLOWED_MODELS = [
+  'gemini-3.5-flash-lite',
+  'gemini-3.5-flash',
+  'gemini-3.1-pro-preview',
+  'gemini-flash-latest',
+  'gemini-pro-latest',
+];
+
 const generateRequestSchema = z.object({
   topic: z.enum(['html', 'css', 'js', 'react', 'all'], {
     errorMap: () => ({ message: 'Chủ đề phải là: html, css, js, react hoặc all' }),
@@ -20,6 +28,9 @@ const generateRequestSchema = z.object({
   difficulty: z.enum(['easy', 'medium', 'hard', 'random']).optional().default('medium'),
   count: z.number().int('Số câu phải là số nguyên').min(1, 'Tối thiểu 1 câu').optional().default(5),
   prompt: z.string().trim().max(1000, 'Prompt tối đa 1000 ký tự').optional().default(''),
+  model: z.enum(ALLOWED_MODELS, {
+    errorMap: () => ({ message: 'Model AI không hợp lệ' }),
+  }).optional(),
 });
 
 const TOPIC_NAMES = {
@@ -54,7 +65,7 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
       return res.status(400).json({ error: issues });
     }
 
-    const { topic, difficulty, count, prompt } = parsed.data;
+    const { topic, difficulty, count, prompt, model: requestedModel } = parsed.data;
 
     const topicRule = topic === 'all'
       ? '  "topic": "html" hoặc "css" hoặc "js" hoặc "react" (phân bổ đều các chủ đề),'
@@ -86,7 +97,7 @@ router.post('/generate-questions', requireAdmin, aiLimiter, async (req, res, nex
     const detailPrompt = prompt || 'Tạo các câu hỏi đa dạng, thực tế, trọng tâm và hay gặp khi ôn tập hoặc phỏng vấn về chủ đề này.';
     const userPrompt = `Chủ đề: ${TOPIC_NAMES[topic]}\nĐộ khó: ${DIFFICULTY_NAMES[difficulty]}\nSố lượng câu: ${count}\nYêu cầu chi tiết: ${detailPrompt}`;
 
-    const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
+    const model = requestedModel || process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
     const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
     const aiResponse = await fetch(geminiUrl, {
